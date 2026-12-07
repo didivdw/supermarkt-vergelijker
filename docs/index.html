@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="nl-BE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Supermarkt Vergelijker</title>
+<meta name="claude:search" content="A Dutch-language phone web app that compares Belgian supermarket prices. Search products, compare price per kilo or litre, build a shopping list with totals per store, browse promotions and see price drops and price history. Clean mobile layout with a teal header and bottom tab bar.">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Supermarkt Vergelijker</h1>
+  <button class="icon-btn" id="btn-settings" aria-label="Instellingen">⚙︎</button>
+</header>
+
+<main>
+  <!-- ZOEKEN -->
+  <section id="view-zoeken" class="view active">
+    <div class="searchbar">
+      <input id="q" type="search" placeholder="Zoek een product, bv. halfvolle melk" autocomplete="off" enterkeyhint="search">
+    </div>
+    <div class="chips" id="store-filter"></div>
+    <div class="row-opts">
+      <label class="toggle"><input type="checkbox" id="only-promo"> Alleen promo's</label>
+      <select id="sort" aria-label="Sorteren">
+        <option value="ppu">Goedkoopst per kg/l</option>
+        <option value="price">Laagste prijs</option>
+        <option value="relevance">Beste match</option>
+      </select>
+    </div>
+    <p class="hint" id="search-hint"></p>
+    <div id="results" class="cards"></div>
+  </section>
+
+  <!-- LIJSTJE -->
+  <section id="view-lijstje" class="view">
+    <div class="add-item">
+      <input id="new-item" type="text" placeholder="Iets toevoegen, bv. bananen" autocomplete="off" enterkeyhint="done">
+      <button id="btn-add-item" class="btn primary">+</button>
+    </div>
+    <div id="totals"></div>
+    <div id="list"></div>
+  </section>
+
+  <!-- PROMO'S -->
+  <section id="view-promos" class="view">
+    <div class="chips" id="promo-store-filter"></div>
+    <div id="promos" class="cards"></div>
+  </section>
+
+  <!-- PRIJSDALINGEN -->
+  <section id="view-dalingen" class="view">
+    <div id="watch-drops"></div>
+    <h2 class="sub">Recente prijsdalingen</h2>
+    <p class="hint">Producten die de afgelopen 14 dagen goedkoper werden.</p>
+    <div id="drops" class="cards"></div>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button data-view="zoeken" class="active"><span>🔍</span>Zoeken</button>
+  <button data-view="lijstje"><span>📝</span>Lijstje<b class="badge" id="badge-list"></b></button>
+  <button data-view="promos"><span>🏷️</span>Promo's</button>
+  <button data-view="dalingen"><span>📉</span>Dalingen<b class="badge" id="badge-drops"></b></button>
+</nav>
+
+<!-- Detailvenster -->
+<dialog id="sheet" class="sheet"><div id="sheet-body"></div></dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
