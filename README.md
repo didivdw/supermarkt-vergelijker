@@ -29,6 +29,17 @@ De scraper leeft `robots.txt` na, wacht 1 seconde tussen verzoeken en draait é�
 
 Daarna worden de prijzen elke nacht vanzelf bijgewerkt.
 
+## Center Parcs Prijsopvolger 🏕️
+
+Via 🏕️ bovenaan de app (of `/centerparcs/`) volg je de prijzen van de vijf Belgische parken in de Vlaamse
+schoolvakanties en feestweekends: huidige prijs, prijsverloop, laagste en hoogste prijs, en dezelfde periode in
+verschillende jaren naast elkaar. De geschiedenis begint op 24 december 2026; oudere prijzen zijn er niet.
+
+centerparcs.be blokkeert automatische toegang en de app omzeilt dat niet. De prijzen komen daarom van Booking.com
+(goedkoopste cottage), opgehaald door Claude via de Booking.com-koppeling. Dat zit **niet** in de nachtelijke
+GitHub-taak; zie [scraper/CENTERPARCS.md](scraper/CENTERPARCS.md) voor het bijwerken en voor je eigen data,
+parken en gezelschap.
+
 ## Bestanden
 
 ```
@@ -37,6 +48,7 @@ docs/                  de app (GitHub Pages)
   data/products.json   huidige producten en prijzen
   data/history.json    prijsgeschiedenis (alleen wijzigingen)
   data/meta.json       laatste update per winkel
+  centerparcs/         de Center Parcs Prijsopvolger (data in data/centerparcs/)
 scraper/               Python-scripts die de prijzen ophalen
   run.py               start alles, werkt de data bij
   aldi.py, lidl.py     één bestand per winkel
