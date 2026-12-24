@@ -3,10 +3,10 @@
   python scraper/centerparcs.py plan                toont welke zoekopdrachten er nodig zijn (JSON)
   python scraper/centerparcs.py verwerk FILE.json   verwerkt de gevonden prijzen
 
-FILE.json: [{"arrival": "2027-02-08", "nights": 4, "prices": {"305917": 806.48, ...}}, ...]
+FILE.json: [{"party": "2v-k5-k8", "arrival": "2027-02-08", "nights": 4, "prices": {"305917": 961.96, ...}}, ...]
 Een lege "prices" betekent: gezocht, maar niets te boek. Niet-gezochte periodes laat je weg.
 
-  stays.json    elk gevolgd verblijf (park + periode) met de huidige laagste prijs
+  stays.json    elk gevolgd verblijf (park + periode + gezelschap) met de huidige laagste prijs
   history.json  {"<verblijf>": [[datum, prijs of null], ...]} (alleen wijzigingen, null = niet te boek).
                 Wordt nooit opgekuist: zo kan je jaren met elkaar vergelijken.
 """
@@ -36,9 +36,15 @@ def zoekopdrachten(config, vandaag):
     return dict(sorted(lijst.items()))
 
 
+def party_id(g):
+    """2 volwassenen met kinderen van 5 en 8 -> '2v-k5-k8' (zelfde vorm als partyId in cp.js)."""
+    return f"{g['volwassenen']}v" + "".join(f"-k{a}" for a in sorted(g["leeftijden_kinderen"]))
+
+
 def plan(config, vandaag):
     return {"hotel_names": [p["zoeknaam"] for p in config["parken"].values()],
-            "number_of_adults": config["volwassenen"], "children_ages": config["leeftijden_kinderen"],
+            "gezelschappen": [{"party": party_id(g), "number_of_adults": g["volwassenen"],
+                               "children_ages": g["leeftijden_kinderen"]} for g in config["gezelschappen"] if g["volgen"]],
             "ids": {i: p["naam"] for i, p in config["parken"].items()},
             "zoekopdrachten": [{"checkin_date": a, "checkout_date": (date.fromisoformat(a) + timedelta(days=n)).isoformat(),
                                 "nights": n, "periode": LABELS.get(pid, pid)}
@@ -48,13 +54,16 @@ def plan(config, vandaag):
 def controleer(config, resultaten, vandaag):
     """Stopt bij invoer die niet kan kloppen, vóór er iets bewaard wordt."""
     toegelaten, gezien = zoekopdrachten(config, vandaag), set()
+    gezelschappen = {party_id(g) for g in config["gezelschappen"]}
     for r in resultaten:
         sleutel = (r["arrival"], r["nights"])
         if sleutel not in toegelaten:
             raise ValueError(f"{sleutel} staat niet in het plan")
-        if sleutel in gezien:
-            raise ValueError(f"{sleutel} komt twee keer voor")
-        gezien.add(sleutel)
+        if r["party"] not in gezelschappen:
+            raise ValueError(f"onbekend gezelschap {r['party']}")
+        if (r["party"], sleutel) in gezien:
+            raise ValueError(f"{sleutel} komt twee keer voor voor {r['party']}")
+        gezien.add((r["party"], sleutel))
         for park, prijs in r["prices"].items():
             if park not in config["parken"]:
                 raise ValueError(f"onbekend park-id {park}")
@@ -65,12 +74,12 @@ def controleer(config, resultaten, vandaag):
 def verwerk(config, state, history, resultaten, vandaag):
     controleer(config, resultaten, vandaag)
     iso = vandaag.isoformat()
-    gezelschap = f"{config['volwassenen']}v" + "".join(f"-k{a}" for a in sorted(config["leeftijden_kinderen"]))
     opdrachten = zoekopdrachten(config, vandaag)
     stays = {s["id"]: s for s in state.get("stays", [])}
     nieuw = {}
     for r in resultaten:
         pid, jaar = opdrachten[r["arrival"], r["nights"]]
+        gezelschap = r["party"]
         for park in config["parken"]:
             sid = f"{park}|{r['arrival']}|{r['nights']}|{gezelschap}"
             prijs = r["prices"].get(park)
@@ -92,7 +101,8 @@ def verwerk(config, state, history, resultaten, vandaag):
         "stays": sorted(stays.values(), key=lambda s: (s["arrival"], s["nights"], s["park"])),
         "parks": {**state.get("parks", {}), **{i: p["naam"] for i, p in config["parken"].items()}},
         "periods": LABELS,
-        "party": {"adults": config["volwassenen"], "children": config["leeftijden_kinderen"]},
+        "parties": [{"id": party_id(g), "adults": g["volwassenen"], "children": sorted(g["leeftijden_kinderen"]),
+                     "tracked": g["volgen"]} for g in config["gezelschappen"]],
         "updated": datetime.now(timezone.utc).isoformat(timespec="minutes"),
     })
 

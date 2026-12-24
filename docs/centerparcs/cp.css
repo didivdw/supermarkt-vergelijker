@@ -21,3 +21,9 @@
 .cp th, .cp td { text-align: right; padding: 6px 4px; border-bottom: 1px solid var(--line); }
 .cp th:first-child, .cp td:first-child { text-align: left; }
 .cp th { color: var(--muted); font-weight: 500; }
+.party-row { margin-bottom: 8px; }
+.ages { display: flex; flex-wrap: wrap; gap: 8px; }
+.ages .field { flex: 1 1 120px; }
+.field select, .sheet textarea { font: inherit; color: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--bg); width: 100%; }
+.sheet textarea { min-height: 96px; resize: vertical; }

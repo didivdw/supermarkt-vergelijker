@@ -1,6 +1,8 @@
 {
-  "volwassenen": 2,
-  "leeftijden_kinderen": [],
+  "gezelschappen": [
+    { "volwassenen": 2, "leeftijden_kinderen": [5, 8], "volgen": true },
+    { "volwassenen": 2, "leeftijden_kinderen": [], "volgen": false }
+  ],
   "dagen_vooruit": 380,
   "parken": {
     "305917": { "naam": "De Vossemeren", "zoeknaam": "Center Parcs De Vossemeren" },

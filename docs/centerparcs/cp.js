@@ -11,7 +11,7 @@ const fmt = (iso, o = { day: "numeric", month: "short", year: "numeric" }) => ne
 const today = new Date().toLocaleDateString("sv-SE");
 
 const loadWatch = () => { try { return JSON.parse(localStorage.getItem("cp:watch")) || []; } catch { return []; } };
-const state = { stays: [], history: {}, parks: {}, periods: {}, watch: new Set(loadWatch()) };
+const state = { stays: [], history: {}, parks: {}, periods: {}, parties: [], party: null, watch: new Set(loadWatch()) };
 
 // ---------- Rekenen met de geschiedenis ----------
 const past = s => s.arrival <= today;
@@ -27,9 +27,66 @@ const endDay = s => s.checked < s.arrival ? s.checked : s.arrival;
 function change(s) {
   const st = stats(hist(s)); return st && s.price != null ? s.price / st.first - 1 : 0;
 }
-/** Zelfde periode, park en gezelschap in alle jaren, nieuwste eerst. */
-const sameStay = s => state.stays.filter(x => x.period === s.period && x.park === s.park && x.party === s.party && stats(hist(x)))
-  .sort((a, b) => b.year - a.year);
+/** Zelfde periode en park, één per jaar, nieuwste eerst. We vergelijken op het aantal volwassenen en kinderen,
+    niet op leeftijd: kinderen worden elk jaar ouder. */
+const size = s => s.party.replace(/-k\d+/g, "-k");
+function sameStay(s) {
+  const years = new Map([[s.year, s]]);
+  for (const x of state.stays) {
+    if (x.period !== s.period || x.park !== s.park || x.year === s.year || size(x) !== size(s) || !stats(hist(x))) continue;
+    const cur = years.get(x.year);
+    if (!cur || x.party === s.party || (cur.party !== s.party && x.checked > cur.checked)) years.set(x.year, x);
+  }
+  return [...years.values()].sort((a, b) => b.year - a.year);
+}
+
+// ---------- Personen ----------
+const partyId = (adults, ages) => `${adults}v` + [...ages].sort((a, b) => a - b).map(a => `-k${a}`).join("");
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const partyText = p => plural(p.adults, "volwassene", "volwassenen") + (p.children.length
+  ? ` + ${plural(p.children.length, "kind", "kinderen")} (${p.children.join(", ").replace(/, (\d+)$/, " en $1")} jaar)` : "");
+const partyShort = p => `${p.adults} volw.` + (p.children.length ? ` + ${p.children.length} kind. (${p.children.join(", ")} j)` : "");
+function setParty(id) {
+  state.party = id; localStorage.setItem("cp:party", JSON.stringify(id));
+  $("#f-party").value = id; renderStatus(); renderFilters(); render();
+}
+
+function openParty() {
+  const cur = state.parties.find(p => p.id === state.party) || { adults: 2, children: [] };
+  let adults = cur.adults, ages = [...cur.children];
+  const options = (from, to, sel) => Array.from({ length: to - from + 1 }, (_, i) => from + i).map(n => `<option ${n === sel ? "selected" : ""}>${n}</option>`).join("");
+  const draw = () => {
+    $("#sheet-body").innerHTML = `<div class="sheet-head"><h2 style="flex:1">Personen aanpassen</h2><button class="btn ghost close" data-act="close" aria-label="Sluiten">✕</button></div>
+      <div class="ages"><label class="field">Volwassenen<select id="p-adults">${options(1, 8, adults)}</select></label>
+        <label class="field">Kinderen<select id="p-kids">${options(0, 6, ages.length)}</select></label></div>
+      <div class="ages">${ages.map((a, i) => `<label class="field">Leeftijd kind ${i + 1}<select data-age="${i}">${options(0, 17, a)}</select></label>`).join("")}</div>
+      <div id="p-result"></div><div class="btn-row"><button class="btn primary" data-act="apply">Toon prijzen</button></div>`;
+  };
+  draw();
+  $("#sheet-body").onchange = e => {
+    const v = Number(e.target.value);
+    if (e.target.id === "p-adults") adults = v;
+    if (e.target.id === "p-kids") { ages = Array.from({ length: v }, (_, i) => ages[i] ?? 6); draw(); $("#p-kids").focus(); }
+    if (e.target.dataset.age) ages[e.target.dataset.age] = v;
+    $("#p-result").innerHTML = "";
+  };
+  $("#sheet-body").onclick = async e => {
+    const act = e.target.closest("[data-act]")?.dataset.act;
+    if (act === "close") $("#sheet").close();
+    if (act === "apply") {
+      const id = partyId(adults, ages);
+      if (state.parties.some(p => p.id === id)) { setParty(id); $("#sheet").close(); return; }
+      const text = `Volg in de Center Parcs Prijsopvolger (repo supermarkt-vergelijker) ook de prijzen voor ${partyText({ adults, children: [...ages].sort((a, b) => a - b) })}. Voeg dit gezelschap toe in scraper/centerparcs_config.json en haal de prijzen op volgens scraper/CENTERPARCS.md.`;
+      $("#p-result").innerHTML = `<p class="warn">Voor deze personen zijn er nog geen prijzen. De app kan ze niet zelf ophalen. Geef deze opdracht aan Claude Code:</p>
+        <textarea readonly aria-label="Opdracht voor Claude">${esc(text)}</textarea><div class="btn-row"><button class="btn" data-act="copy">Kopieer opdracht</button></div>`;
+    }
+    if (act === "copy") {
+      const t = $("#p-result textarea");
+      try { await navigator.clipboard.writeText(t.value); e.target.textContent = "Gekopieerd ✓"; } catch { t.focus(); t.select(); }
+    }
+  };
+  $("#sheet").showModal();
+}
 
 // ---------- Lijst ----------
 const periodName = id => state.periods[id] || id;
@@ -40,15 +97,20 @@ const changeTag = c => {
 };
 
 function renderFilters() {
+  const period = $("#f-period").value, park = $("#f-park").value;
   const opts = (all, items) => `<option value="">${all}</option>` + items.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
-  const uniq = k => [...new Set(state.stays.map(s => s[k]))];
+  const uniq = k => [...new Set(state.stays.filter(s => s.party === state.party).map(s => s[k]))];
   $("#f-period").innerHTML = opts("Alle periodes", uniq("period").map(p => [p, periodName(p)]));
   $("#f-park").innerHTML = opts("Alle parken", uniq("park").map(p => [p, parkName(p)]).sort((a, b) => a[1].localeCompare(b[1])));
+  // keuze behouden als ze nog bestaat voor deze personen
+  $("#f-period").value = period; $("#f-park").value = park;
+  if (!$("#f-period").value) $("#f-period").value = "";
+  if (!$("#f-park").value) $("#f-park").value = "";
 }
 
 function render() {
   const period = $("#f-period").value, park = $("#f-park").value, sort = $("#f-sort").value;
-  const list = state.stays.filter(s => (!period || s.period === period) && (!park || s.park === park)
+  const list = state.stays.filter(s => s.party === state.party && (!period || s.period === period) && (!park || s.park === park)
     && (!$("#f-watch").checked || state.watch.has(s.id)) && ($("#f-past").checked || !past(s)));
   const price = s => s.price ?? Infinity;
   const by = { date: s => ms(s.arrival), price, night: s => price(s) / s.nights, drop: change }[sort];
@@ -112,6 +174,7 @@ function openStay(s) {
       localStorage.setItem("cp:watch", JSON.stringify([...state.watch])); render(); openStay(s);
     }
   };
+  $("#sheet-body").onchange = null;
   if (!$("#sheet").open) $("#sheet").showModal();
 }
 
@@ -151,21 +214,33 @@ function lineChart(el, series, label, title) {
   plot.onkeydown = e => { const k = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (k) { e.preventDefault(); showAt(cur + k * step); } };
 }
 
+function renderStatus() {
+  const p = state.parties.find(x => x.id === state.party), checked = state.stays.filter(s => s.party === p.id).map(s => s.checked).sort().pop();
+  const days = checked ? (ms(today) - ms(checked)) / DAY : 0;
+  $("#status").innerHTML = (!p.tracked ? `<p class="warn">Deze personen worden niet meer gevolgd. Je ziet de laatst bekende prijzen.</p>`
+    : days > 9 ? `<p class="warn">Deze prijzen zijn al ${days} dagen niet bijgewerkt.</p>` : "") +
+    `<p class="hint">Goedkoopste cottage volgens Booking.com, inclusief btw en toeristenbelasting. Op centerparcs.be kan de prijs anders zijn.${checked ? `<br>Bijgewerkt op ${fmt(checked)} · ▲▼ sinds de start van het volgen` : ""}</p>`;
+}
+
 // ---------- Start ----------
 async function start() {
   const get = async (f, d) => { const r = await fetch(`../data/centerparcs/${f}`); if (r.status === 404) return d; if (!r.ok) throw new Error(r.status); return r.json(); };
   try {
     const [d, h] = await Promise.all([get("stays.json", {}), get("history.json", {})]);
     Object.assign(state, { stays: d.stays || [], parks: d.parks || {}, periods: d.periods || {}, history: h });
-    if (d.updated) {
-      const days = Math.floor((Date.now() - Date.parse(d.updated)) / DAY), kids = d.party.children.length;
-      $("#status").innerHTML = (days > 9 ? `<p class="warn">Deze prijzen zijn al ${days} dagen niet bijgewerkt.</p>` : "") +
-        `<p class="hint">Goedkoopste cottage volgens Booking.com voor ${d.party.adults} volwassenen${kids ? ` en ${kids} ${kids > 1 ? "kinderen" : "kind"}` : ""}, inclusief btw en toeristenbelasting. Op centerparcs.be kan de prijs anders zijn.<br>Bijgewerkt op ${new Date(d.updated).toLocaleString("nl-BE", { dateStyle: "medium", timeStyle: "short" })} · ▲▼ sinds de start van het volgen</p>`;
+    state.parties = d.parties || [];
+    if (state.parties.length) {
+      $("#f-party").innerHTML = state.parties.map(p => `<option value="${esc(p.id)}">${esc(partyShort(p))}</option>`).join("");
+      let saved; try { saved = JSON.parse(localStorage.getItem("cp:party")); } catch {}
+      state.party = state.parties.some(p => p.id === saved) ? saved : state.parties[0].id;
+      $("#f-party").value = state.party; renderStatus();
     }
   } catch { $("#status").innerHTML = `<p class="warn">De prijzen konden niet geladen worden. Probeer het later opnieuw.</p>`; }
   renderFilters(); render();
 }
-document.querySelectorAll(".filters select, .row-opts input").forEach(el => el.addEventListener("change", render));
+$("#f-party").addEventListener("change", e => setParty(e.target.value));
+$("#btn-party").addEventListener("click", openParty);
+document.querySelectorAll("#f-period, #f-park, #f-sort, .row-opts input").forEach(el => el.addEventListener("change", render));
 $("#stays").addEventListener("click", e => { const c = e.target.closest("[data-stay]"); if (c) openStay(state.stays.find(s => s.id === c.dataset.stay)); });
 $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") $("#sheet").close(); });
 start();
